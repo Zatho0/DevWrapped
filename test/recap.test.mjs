@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FROM, normalizeLogin, summarize, yearWindow } from '../shared/recap.mjs'
+import { FROM, loginFromProfileInput, normalizeLogin, summarize, yearWindow } from '../shared/recap.mjs'
 import { weeksFor } from '../src/card.js'
 
 const to = '2026-01-08T12:00:00.000Z'
@@ -18,6 +18,15 @@ test('normalizes GitHub handles and rejects invalid input', () => {
   assert.equal(normalizeLogin(' @Octo-Cat '), 'octo-cat')
   for (const invalid of ['', '@', 'a--b', 'a-', 'a_b', 'foo/bar', 'a'.repeat(40)]) {
     assert.equal(normalizeLogin(invalid), null)
+  }
+})
+
+test('accepts a pasted GitHub profile link without treating a repository or another host as a profile', () => {
+  assert.equal(loginFromProfileInput(' @Octo-Cat '), 'octo-cat')
+  assert.equal(loginFromProfileInput('https://github.com/Octo-Cat/?tab=repositories'), 'octo-cat')
+  for (const invalid of ['https://github.com/owner/repo', 'https://github.com.evil.example/user',
+    'https://github.com@evil.example/user', 'https://name@github.com/user', 'http://github.com/user']) {
+    assert.equal(loginFromProfileInput(invalid), null)
   }
 })
 

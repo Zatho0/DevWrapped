@@ -8,6 +8,20 @@ export function normalizeLogin(value) {
   return /^(?=.{1,39}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(login) ? login : null
 }
 
+export function loginFromProfileInput(value) {
+  const login = normalizeLogin(value)
+  if (login) return login
+
+  try {
+    const url = new URL(value.trim())
+    if (url.origin !== 'https://github.com' || url.username || url.password) return null
+    const profile = /^\/([a-z0-9-]+)\/?$/i.exec(url.pathname)
+    return normalizeLogin(profile?.[1])
+  } catch {
+    return null
+  }
+}
+
 export function yearWindow(now = new Date()) {
   const snapshot = now.toISOString()
   if (snapshot < FROM) return null

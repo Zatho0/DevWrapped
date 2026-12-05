@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { normalizeLogin, YEAR } from '../shared/recap.mjs'
+import { loginFromProfileInput, YEAR } from '../shared/recap.mjs'
 import { drawCard, heatColor, number, printDate, shareUrl, weeksFor } from './card.js'
 import './styles.css'
 
 const LIMITATIONS = 'GitHub’s contribution graph follows its own counting rules. It can include anonymous private counts when someone makes them visible on their profile. Recent activity can take time to appear. The recap uses UTC dates and only covers 2026 through the snapshot date.'
+const LOAD_ERROR = 'We couldn’t load your recap. Try again shortly.'
 const ART = Array.from({ length: 154 }, (_, i) => {
   const x = i % 14
   const y = Math.floor(i / 14)
@@ -45,20 +46,41 @@ function Recap({ data }) {
   const [chapter, setChapter] = useState(0)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState(null)
+  const [showLink, setShowLink] = useState(false)
   const heading = useRef(null)
+  const copyField = useRef(null)
   const url = shareUrl(data.login)
+  const canShareImage = file && navigator.canShare?.({ files: [file] })
 
   useEffect(() => { heading.current?.focus() }, [chapter])
+
+  useEffect(() => {
+    let active = true
+    drawCard(data).then(card => {
+      if (active) setFile(card)
+    }).catch(() => {
+      // The download button can retry if the initial render fails.
+    })
+    return () => { active = false }
+  }, [data])
+
+  useEffect(() => {
+    if (showLink) {
+      copyField.current?.focus()
+      copyField.current?.select()
+    }
+  }, [showLink])
 
   async function exportPng() {
     setBusy(true)
     setNotice('')
     try {
-      const file = await drawCard(data)
-      const blobUrl = URL.createObjectURL(file)
+      const card = file ?? await drawCard(data)
+      const blobUrl = URL.createObjectURL(card)
       const anchor = document.createElement('a')
       anchor.href = blobUrl
-      anchor.download = file.name
+      anchor.download = card.name
       document.body.append(anchor)
       anchor.click()
       anchor.remove()
@@ -71,19 +93,25 @@ function Recap({ data }) {
     }
   }
 
-  async function share() {
+  async function copyLink() {
+    setNotice('')
+    setShowLink(false)
+    try {
+      await navigator.clipboard.writeText(url)
+      setNotice('Recap link copied.')
+    } catch {
+      setShowLink(true)
+      setNotice('Select and copy the recap link below.')
+    }
+  }
+
+  async function shareImage() {
     setBusy(true)
     setNotice('')
     try {
-      const file = await drawCard(data)
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'DevWrapped 2026', text: 'My year in code' })
-      } else {
-        await navigator.clipboard.writeText(url)
-        setNotice('Recap link copied.')
-      }
+      await navigator.share({ files: [file], title: 'DevWrapped 2026' })
     } catch (error) {
-      if (error.name !== 'AbortError') setNotice('Sharing failed. You can still download the PNG or use a social link.')
+      if (error.name !== 'AbortError') setNotice('Sharing failed. Download the PNG to share it.')
     } finally {
       setBusy(false)
     }
@@ -128,11 +156,13 @@ function Recap({ data }) {
     </nav>
     <div className="share-row flex flex-wrap items-center gap-3">
       <button className="primary" type="button" onClick={exportPng} disabled={busy}>Download PNG</button>
-      <button className="secondary" type="button" onClick={share} disabled={busy}>Share recap</button>
-      <a target="_blank" rel="noreferrer" href={`https://twitter.com/intent/tweet?${new URLSearchParams({ text: 'My year in code · DevWrapped 2026', url })}`}>X</a>
+      <button className="secondary" type="button" onClick={copyLink}>Copy recap link</button>
+      {canShareImage && <button className="secondary" type="button" onClick={shareImage} disabled={busy}>Share PNG</button>}
+      <a target="_blank" rel="noreferrer" href={`https://twitter.com/intent/tweet?${new URLSearchParams({ text: `@${data.login}’s year in code · DevWrapped 2026`, url })}`}>X</a>
       <a target="_blank" rel="noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`}>LinkedIn</a>
     </div>
     <p className="notice" role="status">{notice}</p>
+    {showLink && <input className="copy-field" ref={copyField} aria-label="Recap link" value={url} readOnly />}
   </section>
 }
 
@@ -141,17 +171,20 @@ function App() {
   const [login, setLogin] = useState(initialQuery)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  const [invalidInput, setInvalidInput] = useState(false)
   const [loading, setLoading] = useState(false)
   const request = useRef(null)
+  const dataDetails = useRef(null)
 
   async function load(value) {
     request.current?.abort()
-    const user = normalizeLogin(value)
+    const user = loginFromProfileInput(value)
     setResult(null)
     setError('')
+    setInvalidInput(!user)
     if (!user) {
       setLoading(false)
-      setError('Enter a valid GitHub username.')
+      setError('Enter a GitHub username or a link to a GitHub profile.')
       return
     }
 
@@ -164,14 +197,17 @@ function App() {
         const payload = await response.json().catch(() => null)
         const message = response.status === 429
           ? 'Too many requests. Try again in a little while.'
-          : 'We couldn’t load your recap. Try again shortly.'
-        throw new Error(payload?.error ?? message)
+          : LOAD_ERROR
+        setError(payload?.error ?? message)
+        setInvalidInput(response.status === 400 || response.status === 404)
+        return
       }
       const data = await response.json()
+      setLogin(data.login)
       setResult(data)
       window.history.replaceState(null, '', shareUrl(data.login))
-    } catch (cause) {
-      if (!controller.signal.aborted) setError(cause.message)
+    } catch {
+      if (!controller.signal.aborted) setError(LOAD_ERROR)
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
@@ -185,7 +221,7 @@ function App() {
   return <div className="shell">
     <header className="site-header flex justify-between items-center gap-4">
       <Wordmark />
-      <a className="data-link" href="#about-data">About the data</a>
+      <a className="data-link" href="#about-data" onClick={() => { dataDetails.current.open = true }}>About the data</a>
     </header>
     <main>
       <section className="hero">
@@ -194,12 +230,16 @@ function App() {
           <h1>Your year<br />in code.</h1>
           <p>Turn your GitHub contribution graph into a recap you can keep or share.</p>
           <form onSubmit={event => { event.preventDefault(); void load(login) }}>
-            <label htmlFor="username">GitHub username</label>
+            <label htmlFor="username">GitHub username or profile link</label>
             <div className="lookup">
               <div className="input-wrap"><span aria-hidden="true">@</span>
-                <input id="username" value={login} onChange={event => setLogin(event.target.value)}
+                <input id="username" value={login} disabled={loading} onChange={event => {
+                  setLogin(event.target.value)
+                  setError('')
+                  setInvalidInput(false)
+                }}
                   placeholder="your-username" autoCapitalize="none" spellCheck={false} autoComplete="off"
-                  aria-invalid={Boolean(error)} aria-describedby="lookup-message" required />
+                  aria-invalid={invalidInput} aria-describedby="lookup-message" required />
               </div>
               <button className="primary" type="submit" disabled={loading}>
                 {loading ? 'Loading…' : 'Get my recap'}
@@ -213,11 +253,12 @@ function App() {
       {result && <Recap key={result.login + result.to} data={result} />}
     </main>
     <footer id="about-data">
-      <details>
+      <details ref={dataDetails}>
         <summary>About the data</summary>
         <p>{LIMITATIONS} <a href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/viewing-contributions-on-your-profile" target="_blank" rel="noreferrer">How GitHub counts contributions</a></p>
+        <p>Your lookup sends the GitHub username to the server. A shared recap link includes that username and loads the latest cached snapshot. PNGs are made in your browser.</p>
       </details>
-      <span>Built for GitHub profiles</span>
+      <a href="https://github.com/Zatho0/DevWrapped" target="_blank" rel="noreferrer">View on GitHub</a>
     </footer>
   </div>
 }

@@ -1,6 +1,6 @@
 # DevWrapped 2026
 
-An English, year-to-date recap of a GitHub user's public contribution graph. Enter a GitHub username, browse three animated chapters, and export a 1200×630 PNG from the browser. Shared URLs regenerate the recap from the latest available snapshot. On devices with native file sharing, Share recap can pass the actual image to another app. The X and LinkedIn links share the recap URL.
+An English, year-to-date recap of a GitHub user's public contribution graph. Enter a GitHub username or profile link, browse three animated chapters, and export a 1200×630 PNG from the browser. Copy recap link, X and LinkedIn share a URL that loads the latest available snapshot. On devices with native file sharing, Share PNG passes the image to another app.
 
 ## Run locally
 
