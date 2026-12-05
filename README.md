@@ -1,6 +1,6 @@
 # DevWrapped 2026
 
-An English, year-to-date recap of a GitHub user's public contribution graph. Enter a GitHub username or profile link, browse three animated chapters, and export a 1200×630 PNG from the browser. Copy recap link, X and LinkedIn share a URL that loads the latest available snapshot. On devices with native file sharing, Share PNG passes the image to another app.
+An English, year-to-date recap of a GitHub user's public contribution graph. Enter a GitHub username or profile link, browse three animated chapters, and export a PNG from the browser in three themes and two sizes. Copy recap link, X and LinkedIn share a URL that loads the latest available snapshot. On devices with native file sharing, Share PNG passes the image to another app.
 
 ## Run locally
 
@@ -21,6 +21,12 @@ Requires Node.js 22.12+ (or Node.js 24+).
 5. Once published, open `https://YOUR-SITE.netlify.app/`, enter a known GitHub username, open all three chapters and download the card. Confirm `GET /api/recap?user=YOUR-LOGIN` returns JSON with `year: 2026` and `to` reflecting the UTC snapshot. Check successive requests for the Netlify cache status.
 
 Use the default `.netlify.app` address. The [credit-based Free plan](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/) has a hard monthly credit cap and no auto recharge. Usage beyond the cap can pause the site.
+
+## Video preview and interest list
+
+The free 15-second portrait preview uses the same contribution totals, longest streak and busiest month as the recap. The MP4 download is a proposed feature at €4.99. The preview has no checkout.
+
+On the credit-based Free plan, enable **Forms → Enable form detection** in Netlify and publish a deploy. Netlify registers the `video-interest` form from the built HTML. Verify it appears in the Forms dashboard and submit a test entry to confirm that it arrives. The signup form stays hidden until detection has registered it in the served HTML. It collects only an email address for a one-time notice if the export launches. Sending that notice is a separate manual step.
 
 ## Data and limits
 

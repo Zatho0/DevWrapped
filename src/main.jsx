@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { loginFromProfileInput, YEAR } from '../shared/recap.mjs'
-import { drawCard, heatColor, number, printDate, shareUrl, weeksFor } from './card.js'
+import { heatColor, monthlyActivity, number, printDate, shareUrl, weeksFor } from './card.js'
+import ExportStudio from './ExportStudio.jsx'
+import VideoPreview from './VideoPreview.jsx'
 import './styles.css'
 
 const LIMITATIONS = 'GitHub’s contribution graph follows its own counting rules. It can include anonymous private counts when someone makes them visible on their profile. Recent activity can take time to appear. The recap uses UTC dates and only covers 2026 through the snapshot date.'
@@ -45,25 +47,14 @@ function Heatmap({ data }) {
 function Recap({ data }) {
   const [chapter, setChapter] = useState(0)
   const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [file, setFile] = useState(null)
+  const [themeId, setThemeId] = useState('lilac')
   const [showLink, setShowLink] = useState(false)
   const heading = useRef(null)
   const copyField = useRef(null)
   const url = shareUrl(data.login)
-  const canShareImage = file && navigator.canShare?.({ files: [file] })
+  const { peak } = monthlyActivity(data)
 
   useEffect(() => { heading.current?.focus() }, [chapter])
-
-  useEffect(() => {
-    let active = true
-    drawCard(data).then(card => {
-      if (active) setFile(card)
-    }).catch(() => {
-      // The download button can retry if the initial render fails.
-    })
-    return () => { active = false }
-  }, [data])
 
   useEffect(() => {
     if (showLink) {
@@ -71,27 +62,6 @@ function Recap({ data }) {
       copyField.current?.select()
     }
   }, [showLink])
-
-  async function exportPng() {
-    setBusy(true)
-    setNotice('')
-    try {
-      const card = file ?? await drawCard(data)
-      const blobUrl = URL.createObjectURL(card)
-      const anchor = document.createElement('a')
-      anchor.href = blobUrl
-      anchor.download = card.name
-      document.body.append(anchor)
-      anchor.click()
-      anchor.remove()
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000)
-      setNotice('PNG ready. Check your downloads.')
-    } catch {
-      setNotice('We couldn’t create the PNG. Try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function copyLink() {
     setNotice('')
@@ -102,18 +72,6 @@ function Recap({ data }) {
     } catch {
       setShowLink(true)
       setNotice('Select and copy the recap link below.')
-    }
-  }
-
-  async function shareImage() {
-    setBusy(true)
-    setNotice('')
-    try {
-      await navigator.share({ files: [file], title: 'DevWrapped 2026' })
-    } catch (error) {
-      if (error.name !== 'AbortError') setNotice('Sharing failed. Download the PNG to share it.')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -137,11 +95,13 @@ function Recap({ data }) {
           <div><dt>Longest streak</dt><dd>{number(data.longestStreak)} <small>days</small></dd></div>
           <div><dt>Busiest day</dt><dd>{data.peakDay ? printDate(data.peakDay.date) : '—'}</dd>
             {data.peakDay && <p>{number(data.peakDay.count)} contributions</p>}</div>
+          <div><dt>Busiest month</dt><dd>{peak?.name ?? '—'}</dd>
+            {peak && <p>{number(peak.count)} contributions</p>}</div>
         </dl>
       </>}
       {chapter === 2 && <>
         <h2 tabIndex={-1} ref={heading}>What you shipped</h2>
-        <dl className="metric-grid breakdown">
+        <dl className="metric-grid">
           {Object.entries({ commits: 'Commits', pullRequests: 'Pull requests', issues: 'Issues', reviews: 'PR reviews' })
             .map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{number(data.breakdown[key])}</dd></div>)}
         </dl>
@@ -154,15 +114,15 @@ function Recap({ data }) {
           onClick={() => setChapter(index)}>{title}</button>)}
       {chapter < 2 && <button className="next" type="button" onClick={() => setChapter(chapter + 1)}>Next →</button>}
     </nav>
+    <ExportStudio data={data} onThemeChange={setThemeId} />
     <div className="share-row flex flex-wrap items-center gap-3">
-      <button className="primary" type="button" onClick={exportPng} disabled={busy}>Download PNG</button>
       <button className="secondary" type="button" onClick={copyLink}>Copy recap link</button>
-      {canShareImage && <button className="secondary" type="button" onClick={shareImage} disabled={busy}>Share PNG</button>}
       <a target="_blank" rel="noreferrer" href={`https://twitter.com/intent/tweet?${new URLSearchParams({ text: `@${data.login}’s year in code · DevWrapped 2026`, url })}`}>X</a>
       <a target="_blank" rel="noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`}>LinkedIn</a>
     </div>
     <p className="notice" role="status">{notice}</p>
     {showLink && <input className="copy-field" ref={copyField} aria-label="Recap link" value={url} readOnly />}
+    <VideoPreview data={data} themeId={themeId} />
   </section>
 }
 

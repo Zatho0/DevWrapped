@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { FROM, loginFromProfileInput, normalizeLogin, summarize, yearWindow } from '../shared/recap.mjs'
-import { weeksFor } from '../src/card.js'
+import { drawCard, heatColor, monthlyActivity, THEMES, weeksFor } from '../src/card.js'
 
 const to = '2026-01-08T12:00:00.000Z'
 const makeCollection = (...days) => ({
@@ -58,4 +58,56 @@ test('supports an empty graph without fabricating a busiest day', () => {
   assert.equal(data.total, 0)
   assert.equal(data.longestStreak, 0)
   assert.equal(data.peakDay, null)
+})
+
+test('busiest month uses calendar counts, excludes future months and picks the earliest tie', () => {
+  const data = {
+    from: FROM,
+    to: '2026-03-05T00:00:00.000Z',
+    days: [{ date: '2026-01-03', count: 8 }, { date: '2026-03-01', count: 8 }],
+  }
+  assert.deepEqual(monthlyActivity(data), {
+    months: [{ name: 'January', count: 8 }, { name: 'February', count: 0 }, { name: 'March', count: 8 }],
+    peak: { name: 'January', count: 8 },
+  })
+  assert.equal(monthlyActivity({ ...data, days: [] }).peak, null)
+})
+
+test('PNG rendering selects the theme and dimensions and writes a shareable filename', async t => {
+  const labels = []
+  const fills = []
+  const context = {
+    fillRect() { fills.push(this.fillStyle) },
+    fillText(text) { labels.push(text) },
+    beginPath() {},
+    roundRect() {},
+    fill() {},
+  }
+  const canvas = {
+    getContext: () => context,
+    toBlob: callback => callback(new Blob(['PNG fixture'], { type: 'image/png' })),
+  }
+  const oldDocument = globalThis.document
+  t.after(() => {
+    if (oldDocument) globalThis.document = oldDocument
+    else delete globalThis.document
+  })
+  globalThis.document = { createElement: tag => {
+    assert.equal(tag, 'canvas')
+    return canvas
+  } }
+
+  const data = summarize({ login: 'example', collection: makeCollection(['2026-01-01', 6]), from: FROM, to })
+  const file = await drawCard(data, { themeId: 'midnight', format: 'portrait' })
+  assert.equal(canvas.width, 1080)
+  assert.equal(canvas.height, 1920)
+  assert.equal(file.name, 'devwrapped-example-2026-midnight-portrait.png')
+  assert.equal(file.type, 'image/png')
+  assert.ok(labels.includes('January'))
+  assert.equal(fills[0], THEMES.midnight.paper)
+  assert.equal(heatColor(6, THEMES.midnight), THEMES.midnight.heat[2])
+
+  await drawCard(data)
+  assert.equal(canvas.width, 1200)
+  assert.equal(canvas.height, 630)
 })
