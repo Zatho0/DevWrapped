@@ -65,7 +65,7 @@ export function weeksFor({ from, days }) {
   return weeks
 }
 
-function loadAvatar(url) {
+export function loadAvatar(url) {
   if (!url) return null
   return new Promise(resolve => {
     const image = new Image()

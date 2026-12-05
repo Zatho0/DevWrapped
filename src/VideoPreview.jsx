@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react'
-import { monthlyActivity, number, printDate, THEMES } from './card.js'
+import React, { useEffect, useRef, useState } from 'react'
+import { loadAvatar } from './card.js'
+import { FILM_DURATION, FILM_HEIGHT, FILM_SCENES, FILM_WIDTH, filmSceneAt, makeFilm } from './film.js'
+import { scoreWave } from './filmAudio.js'
 
-const SCENE_MS = 5_000
-const DURATION = 3 * SCENE_MS
 const FORM_NAME = 'video-interest'
 
 function VideoInterest() {
@@ -52,70 +52,125 @@ function VideoInterest() {
 export default function VideoPreview({ data, themeId }) {
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const finished = position >= DURATION
-  const scene = Math.min(2, Math.floor(position / SCENE_MS))
-  const { months, peak } = monthlyActivity(data)
-  const theme = THEMES[themeId]
+  const [sound, setSound] = useState(false)
+  const [audioError, setAudioError] = useState('')
+  const [avatar, setAvatar] = useState(null)
+  const canvas = useRef(null)
+  const audio = useRef(null)
+  const audioUrl = useRef(null)
+  const clock = useRef(0)
+  const painter = useRef(null)
+  const finished = position >= FILM_DURATION
+  const scene = filmSceneAt(position)
+
+  useEffect(() => {
+    let active = true
+    Promise.resolve(loadAvatar(data.avatarUrl)).then(image => {
+      if (active) setAvatar(image)
+    })
+    return () => { active = false }
+  }, [data.avatarUrl])
+
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d', { alpha: false })
+    if (!ctx) return
+    painter.current = makeFilm(ctx, data, themeId, { avatar })
+    painter.current(clock.current || 1_100)
+  }, [avatar, data, themeId])
 
   useEffect(() => {
     if (!playing) return
-    let last = performance.now()
-    const clock = window.setInterval(() => {
-      const now = performance.now()
-      const elapsed = now - last
-      last = now
-      setPosition(current => Math.min(DURATION, current + elapsed))
-    }, 100)
-    return () => window.clearInterval(clock)
+    const start = performance.now() - clock.current
+    let frame
+    let lastProgress = -Infinity
+    const tick = now => {
+      const current = Math.min(FILM_DURATION, now - start)
+      clock.current = current
+      painter.current?.(current)
+      if (current - lastProgress >= 90 || current === FILM_DURATION) {
+        lastProgress = current
+        setPosition(current)
+      }
+      if (current === FILM_DURATION) {
+        audio.current?.pause()
+        setPlaying(false)
+      } else {
+        frame = requestAnimationFrame(tick)
+      }
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [playing])
 
-  useEffect(() => {
-    if (finished) setPlaying(false)
-  }, [finished])
+  useEffect(() => () => {
+    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current)
+  }, [])
 
-  function toggle() {
-    if (finished) setPosition(0)
-    setPlaying(finished || !playing)
+  function startAudio(ms) {
+    const element = audio.current
+    if (!audioUrl.current) {
+      audioUrl.current = URL.createObjectURL(new Blob([scoreWave()], { type: 'audio/wav' }))
+      element.src = audioUrl.current
+    }
+    element.currentTime = ms / 1000
+    element.play().catch(() => {
+      setSound(false)
+      setAudioError('Sound is unavailable in this browser.')
+    })
+  }
+
+  function togglePlayback() {
+    if (playing) {
+      audio.current.pause()
+      setPlaying(false)
+      setPosition(clock.current)
+      return
+    }
+    if (finished) {
+      clock.current = 0
+      setPosition(0)
+    }
+    if (sound) startAudio(clock.current)
+    setPlaying(true)
+  }
+
+  function toggleSound() {
+    setAudioError('')
+    if (sound) audio.current.pause()
+    else if (playing) startAudio(clock.current)
+    setSound(!sound)
+  }
+
+  function seek(index) {
+    const ms = index ? FILM_SCENES[index].at + 575 : 1_100
+    audio.current.pause()
+    clock.current = ms
+    setPlaying(false)
+    setPosition(ms)
+    painter.current?.(ms)
   }
 
   return <section className="video-preview" aria-labelledby="video-heading">
-    <div className="video-stage" style={{ '--video-paper': theme.paper, '--video-ink': theme.ink, '--video-accent': theme.accent }}>
-      <div className="video-stage-top"><span>DevWrapped</span><span>{data.year}</span></div>
-      <div className="video-frame" key={scene}>
-        <p className="video-login">@{data.login}</p>
-        {scene === 0 && <>
-          <strong>{number(data.total)}</strong>
-          <p>contributions</p>
-          <div className="video-bars" aria-hidden="true">
-            {months.map(month => <i key={month.name}
-              style={{ height: `${month.count ? 12 + month.count / peak.count * 88 : 4}%` }} />)}
-          </div>
-        </>}
-        {scene === 1 && <>
-          <strong>{number(data.longestStreak)}</strong>
-          <p>days in your longest streak</p>
-          <small>{number(data.activeDays)} active days total</small>
-        </>}
-        {scene === 2 && (peak ? <>
-          <strong className="video-month">{peak.name}</strong>
-          <p>your busiest month</p>
-          <small>{number(peak.count)} contributions</small>
-        </> : <>
-          <strong>2026</strong>
-          <p>No visible activity yet</p>
-        </>)}
-      </div>
-      <p className="video-stage-date">Jan 1 – {printDate(data.to)} · UTC</p>
+    <div className="video-stage">
+      <canvas ref={canvas} width={FILM_WIDTH} height={FILM_HEIGHT}
+        aria-label={`Animated video preview for @${data.login}. All featured stats are also available in the recap.`} />
+      <audio ref={audio} preload="none" />
     </div>
     <div className="video-options">
-      <h3 id="video-heading">Preview your year in motion</h3>
-      <p>15 seconds · Vertical 9:16</p>
+      <h3 id="video-heading">Your year in motion</h3>
+      <p>15 seconds · Vertical 9:16 · 1080p</p>
       <div className="video-controls">
-        <button className="secondary" type="button" onClick={toggle}>
+        <button className="primary" type="button" onClick={togglePlayback}>
           {finished ? 'Replay' : playing ? 'Pause' : position > 0 ? 'Resume' : 'Play preview'}
         </button>
-        <progress value={position} max={DURATION} aria-label="Video preview progress" />
+        <button className="secondary" type="button" onClick={toggleSound} aria-pressed={sound}>Sound</button>
       </div>
+      <progress className="video-progress" value={position} max={FILM_DURATION} aria-label="Video preview progress" />
+      <div className="video-scenes" aria-label="Jump to a video chapter">
+        {FILM_SCENES.map(({ name }, index) => <button key={name} type="button"
+          className="studio-choice" aria-pressed={index === scene} onClick={() => seek(index)}>{name}</button>)}
+      </div>
+      {audioError && <p className="notice" role="status">{audioError}</p>}
       <VideoInterest />
     </div>
   </section>

@@ -24,7 +24,7 @@ Use the default `.netlify.app` address. The [credit-based Free plan](https://doc
 
 ## Video preview and interest list
 
-The free 15-second portrait preview uses the same contribution totals, longest streak and busiest month as the recap. The MP4 download is a proposed feature at €4.99. The preview has no checkout.
+The free 15-second, 1080×1920 preview animates the public profile and calendar in five chapters, with an optional original synth score and controls for pause, replay and chapter seeking. It uses the selected export theme and includes the featured repository when available. The MP4 download is a proposed feature at €4.99. The preview has no checkout.
 
 On the credit-based Free plan, enable **Forms → Enable form detection** in Netlify and publish a deploy. Netlify registers the `video-interest` form from the built HTML. Verify it appears in the Forms dashboard and submit a test entry to confirm that it arrives. The signup form stays hidden until detection has registered it in the served HTML. It collects only an email address for a one-time notice if the export launches. Sending that notice is a separate manual step.
 
