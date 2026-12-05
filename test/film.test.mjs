@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scoreWave } from '../src/filmAudio.js'
 import { FILM_DURATION, FILM_SCENES, filmSceneAt, makeFilm } from '../src/film.js'
 
 const demo = {
@@ -47,13 +46,4 @@ test('the highlight shows the real busiest month or an empty state without a pub
   const labels = frameText(empty, 10_400, 'apricot')
   assert.ok(labels.includes('No visible contributions yet'))
   assert.ok(!labels.includes('orbit-notes'))
-})
-
-test('the original score contains 15 seconds of non-silent PCM audio', () => {
-  const buffer = scoreWave()
-  const header = new DataView(buffer)
-  assert.equal(header.getUint32(0, false), 0x52494646)
-  const seconds = header.getUint32(40, true) / header.getUint32(28, true)
-  assert.equal(seconds * 1000, FILM_DURATION)
-  assert.ok(new Int16Array(buffer, 44).some(sample => Math.abs(sample) > 400))
 })

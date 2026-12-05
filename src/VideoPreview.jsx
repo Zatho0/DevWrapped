@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { loadAvatar } from './card.js'
 import { FILM_DURATION, FILM_HEIGHT, FILM_SCENES, FILM_WIDTH, filmSceneAt, makeFilm } from './film.js'
-import { scoreWave } from './filmAudio.js'
 
 const FORM_NAME = 'video-interest'
 
@@ -52,12 +51,8 @@ function VideoInterest() {
 export default function VideoPreview({ data, themeId }) {
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [sound, setSound] = useState(false)
-  const [audioError, setAudioError] = useState('')
   const [avatar, setAvatar] = useState(null)
   const canvas = useRef(null)
-  const audio = useRef(null)
-  const audioUrl = useRef(null)
   const clock = useRef(0)
   const painter = useRef(null)
   const finished = position >= FILM_DURATION
@@ -92,7 +87,6 @@ export default function VideoPreview({ data, themeId }) {
         setPosition(current)
       }
       if (current === FILM_DURATION) {
-        audio.current?.pause()
         setPlaying(false)
       } else {
         frame = requestAnimationFrame(tick)
@@ -102,26 +96,8 @@ export default function VideoPreview({ data, themeId }) {
     return () => cancelAnimationFrame(frame)
   }, [playing])
 
-  useEffect(() => () => {
-    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current)
-  }, [])
-
-  function startAudio(ms) {
-    const element = audio.current
-    if (!audioUrl.current) {
-      audioUrl.current = URL.createObjectURL(new Blob([scoreWave()], { type: 'audio/wav' }))
-      element.src = audioUrl.current
-    }
-    element.currentTime = ms / 1000
-    element.play().catch(() => {
-      setSound(false)
-      setAudioError('Sound is unavailable in this browser.')
-    })
-  }
-
   function togglePlayback() {
     if (playing) {
-      audio.current.pause()
       setPlaying(false)
       setPosition(clock.current)
       return
@@ -130,20 +106,11 @@ export default function VideoPreview({ data, themeId }) {
       clock.current = 0
       setPosition(0)
     }
-    if (sound) startAudio(clock.current)
     setPlaying(true)
-  }
-
-  function toggleSound() {
-    setAudioError('')
-    if (sound) audio.current.pause()
-    else if (playing) startAudio(clock.current)
-    setSound(!sound)
   }
 
   function seek(index) {
     const ms = index ? FILM_SCENES[index].at + 575 : 1_100
-    audio.current.pause()
     clock.current = ms
     setPlaying(false)
     setPosition(ms)
@@ -154,7 +121,6 @@ export default function VideoPreview({ data, themeId }) {
     <div className="video-stage">
       <canvas ref={canvas} width={FILM_WIDTH} height={FILM_HEIGHT}
         aria-label={`Animated video preview for @${data.login}. All featured stats are also available in the recap.`} />
-      <audio ref={audio} preload="none" />
     </div>
     <div className="video-options">
       <h3 id="video-heading">Your year in motion</h3>
@@ -163,14 +129,12 @@ export default function VideoPreview({ data, themeId }) {
         <button className="primary" type="button" onClick={togglePlayback}>
           {finished ? 'Replay' : playing ? 'Pause' : position > 0 ? 'Resume' : 'Play preview'}
         </button>
-        <button className="secondary" type="button" onClick={toggleSound} aria-pressed={sound}>Sound</button>
       </div>
       <progress className="video-progress" value={position} max={FILM_DURATION} aria-label="Video preview progress" />
       <div className="video-scenes" aria-label="Jump to a video chapter">
         {FILM_SCENES.map(({ name }, index) => <button key={name} type="button"
           className="studio-choice" aria-pressed={index === scene} onClick={() => seek(index)}>{name}</button>)}
       </div>
-      {audioError && <p className="notice" role="status">{audioError}</p>}
       <VideoInterest />
     </div>
   </section>

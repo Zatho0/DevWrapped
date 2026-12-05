@@ -98,7 +98,6 @@ form label { display: block; font-size: 14px; font-weight: 650; margin-bottom: 8
 .video-stage canvas { display: block; width: 100%; height: auto; }
 .video-options > p, .video-interest > p { margin-top: 6px; font-size: 14px; color: var(--muted); }
 .video-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 14px 0 10px; }
-.video-controls button[aria-pressed="true"] { background: #fff; border-color: var(--ink); }
 .video-progress { display: block; width: min(300px, 100%); height: 8px; accent-color: #7952c9; }
 .video-scenes { display: flex; flex-wrap: wrap; gap: 5px; max-width: 430px; margin: 12px 0 24px; }
 .video-interest h4 { font-size: 18px; font-weight: 700; }
