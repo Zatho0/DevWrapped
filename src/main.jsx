@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { loginFromProfileInput, YEAR } from '../shared/recap.mjs'
-import { heatColor, monthlyActivity, number, printDate, shareUrl, weeksFor } from './card.js'
+import { loginFromProfileInput, PROJECT_REPO_LIMIT, YEAR } from '../shared/recap.mjs'
+import { heatColor, initials, monthlyActivity, number, printDate, shareUrl, weeksFor } from './card.js'
 import ExportStudio from './ExportStudio.jsx'
 import VideoPreview from './VideoPreview.jsx'
 import './styles.css'
 
-const LIMITATIONS = 'GitHub’s contribution graph follows its own counting rules. It can include anonymous private counts when someone makes them visible on their profile. Recent activity can take time to appear. The recap uses UTC dates and only covers 2026 through the snapshot date.'
+const LIMITATIONS = `GitHub’s contribution graph follows its own counting rules. It can include anonymous private counts when someone makes them visible on their profile. Recent activity can take time to appear. The recap uses UTC dates and only covers 2026 through the snapshot date. The featured project is the public repository with the most commits among up to ${PROJECT_REPO_LIMIT} repositories returned by GitHub.`
 const LOAD_ERROR = 'We couldn’t load your recap. Try again shortly.'
 const ART = Array.from({ length: 154 }, (_, i) => {
   const x = i % 14
@@ -48,11 +48,13 @@ function Recap({ data }) {
   const [chapter, setChapter] = useState(0)
   const [notice, setNotice] = useState('')
   const [themeId, setThemeId] = useState('lilac')
+  const [avatarFailed, setAvatarFailed] = useState(false)
   const [showLink, setShowLink] = useState(false)
   const heading = useRef(null)
   const copyField = useRef(null)
   const url = shareUrl(data.login)
   const { peak } = monthlyActivity(data)
+  const { featuredProject, peakWeekday } = data
 
   useEffect(() => { heading.current?.focus() }, [chapter])
 
@@ -77,7 +79,14 @@ function Recap({ data }) {
 
   return <section className="recap" aria-label={`GitHub recap for ${data.login}`}>
     <div className="recap-bar flex flex-wrap items-center justify-between gap-2">
-      <a href={`https://github.com/${data.login}`} target="_blank" rel="noreferrer">@{data.login}</a>
+      <a className="recap-profile" href={`https://github.com/${data.login}`} target="_blank" rel="noreferrer">
+        <span className="recap-avatar" aria-hidden="true">
+          {data.avatarUrl && !avatarFailed
+            ? <img src={data.avatarUrl} alt="" width="42" height="42" crossOrigin="anonymous" onError={() => setAvatarFailed(true)} />
+            : initials(data.login)}
+        </span>
+        <span>@{data.login}</span>
+      </a>
       <span>Jan 1 – {printDate(data.to)} · UTC</span>
     </div>
     <div className="chapter" key={chapter}>
@@ -85,18 +94,24 @@ function Recap({ data }) {
         <h2 tabIndex={-1} ref={heading}>Your year in code</h2>
         <p className="big-number">{number(data.total)}</p>
         <p className="metric-name">contributions in your GitHub graph</p>
+        {featuredProject && <div className="featured-project">
+          <div><p>Most active public repo</p><strong>{featuredProject.name}</strong></div>
+          <span>{number(featuredProject.commits)} {featuredProject.commits === 1 ? 'commit' : 'commits'} this year</span>
+        </div>}
         <Heatmap data={data} />
         {data.total === 0 && <p className="chapter-note">No contributions are visible for this period.</p>}
       </>}
       {chapter === 1 && <>
         <h2 tabIndex={-1} ref={heading}>Your coding rhythm</h2>
-        <dl className="metric-grid">
+        <dl className={peakWeekday ? 'metric-grid rhythm-grid' : 'metric-grid'}>
           <div><dt>Active days</dt><dd>{number(data.activeDays)}</dd></div>
           <div><dt>Longest streak</dt><dd>{number(data.longestStreak)} <small>days</small></dd></div>
           <div><dt>Busiest day</dt><dd>{data.peakDay ? printDate(data.peakDay.date) : '—'}</dd>
             {data.peakDay && <p>{number(data.peakDay.count)} contributions</p>}</div>
           <div><dt>Busiest month</dt><dd>{peak?.name ?? '—'}</dd>
             {peak && <p>{number(peak.count)} contributions</p>}</div>
+          {peakWeekday && <div><dt>Most active weekday</dt><dd>{peakWeekday.name}</dd>
+            <p>{number(peakWeekday.count)} contributions</p></div>}
         </dl>
       </>}
       {chapter === 2 && <>

@@ -2,6 +2,7 @@ const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' })
 export const printDate = value => dateFormat.format(new Date(value))
 export const number = value => new Intl.NumberFormat('en-US').format(value)
+export const initials = login => login.slice(0, 2).toUpperCase()
 
 export const THEMES = {
   lilac: {
@@ -64,6 +65,24 @@ export function weeksFor({ from, days }) {
   return weeks
 }
 
+function loadAvatar(url) {
+  if (!url) return null
+  return new Promise(resolve => {
+    const image = new Image()
+    const finish = result => {
+      clearTimeout(timer)
+      image.onload = null
+      image.onerror = null
+      resolve(result)
+    }
+    const timer = setTimeout(() => finish(null), 1_800)
+    image.crossOrigin = 'anonymous'
+    image.onload = () => finish(image)
+    image.onerror = () => finish(null)
+    image.src = url
+  })
+}
+
 export async function drawCard(data, { themeId = 'lilac', format = 'landscape' } = {}) {
   const canvas = document.createElement('canvas')
   const { width, height } = CARD_SIZES[format]
@@ -77,10 +96,31 @@ export async function drawCard(data, { themeId = 'lilac', format = 'landscape' }
     ctx.fillStyle = color
     ctx.fillRect(x, y, w, h)
   }
-  const title = (text, x, y, size, { bold = false, color = theme.ink } = {}) => {
+  const title = (text, x, y, size, { bold = false, color = theme.ink, maxWidth = width - x - 68 } = {}) => {
     ctx.fillStyle = color
     ctx.font = `${bold ? 'bold ' : ''}${size}px system-ui`
-    ctx.fillText(text, x, y, width - x - 68)
+    ctx.fillText(text, x, y, maxWidth)
+  }
+  const avatar = await loadAvatar(data.avatarUrl)
+  const drawAvatar = (x, y, size) => {
+    fill(theme.heat[1], x, y, size, size)
+    if (avatar) {
+      const crop = Math.min(avatar.naturalWidth, avatar.naturalHeight)
+      ctx.drawImage(avatar, (avatar.naturalWidth - crop) / 2, (avatar.naturalHeight - crop) / 2, crop, crop,
+        x, y, size, size)
+    } else {
+      title(initials(data.login), x + size * .18, y + size * .68, size * .42, { bold: true, maxWidth: size * .66 })
+    }
+  }
+  const project = data.featuredProject
+  const weekday = data.peakWeekday
+  const drawProject = (x, y, w, h, large = false) => {
+    fill(theme.heat[0], x, y, w, h)
+    const pad = large ? 26 : 20
+    title('Most active public repo', x + pad, y + (large ? 42 : 30), large ? 29 : 19)
+    title(project.name, x + pad, y + (large ? 104 : 70), large ? 49 : 34, { bold: true, maxWidth: w - 2 * pad })
+    title(`${number(project.commits)} ${project.commits === 1 ? 'commit' : 'commits'} this year`, x + pad,
+      y + (large ? 154 : 104), large ? 28 : 20)
   }
   const calendar = (x, y, step, size) => {
     weeksFor(data).forEach((week, column) => week.forEach((day, row) => {
@@ -92,43 +132,48 @@ export async function drawCard(data, { themeId = 'lilac', format = 'landscape' }
     }))
   }
   const date = `Jan 1 – ${printDate(data.to)}, ${data.year} UTC`
-  const peak = monthlyActivity(data).peak
+  const { peak } = monthlyActivity(data)
   fill(theme.paper, 0, 0, width, height)
 
   if (format === 'portrait') {
     fill(theme.accent, 0, 0, width, 24)
-    title('DevWrapped', 72, 152, 52, { bold: true })
-    title(`@${data.login}`, 72, 230, 44)
-    title('Your year', 64, 426, 139, { bold: true })
-    title('in code.', 64, 554, 139, { bold: true })
-    title(number(data.total), 60, 840, 220, { bold: true, color: theme.accent })
-    title('contributions in your GitHub graph', 72, 915, 38)
-    calendar(72, 1000, 17.7, 14)
+    drawAvatar(72, 84, 134)
+    title('DevWrapped', 232, 150, 52, { bold: true })
+    title(`@${data.login}`, 232, 202, 44)
+    title('Your year', 64, 392, 139, { bold: true })
+    title('in code.', 64, 520, 139, { bold: true })
+    title(number(data.total), 60, 778, 220, { bold: true, color: theme.accent })
+    title('contributions in your GitHub graph', 72, 849, 38)
+    if (project) drawProject(72, 905, width - 144, 182, true)
+    const calendarY = project ? 1138 : 980
+    calendar(72, calendarY, 17.7, 14)
 
-    const metrics = [
-      ['Active days', number(data.activeDays)],
-      ['Longest streak', `${number(data.longestStreak)} days`],
-      ['Busiest month', peak?.name ?? '—'],
-    ]
-    metrics.forEach(([label, value], index) => {
-      const y = 1240 + index * 138
-      fill(theme.heat[1], 72, y - 64, width - 144, 2)
-      title(value, 72, y, 56, { bold: true })
-      title(label, 72, y + 46, 31)
-    })
+    const metric = (label, value, x, y) => {
+      fill(theme.heat[1], x, y - 64, 434, 2)
+      title(value, x, y, 56, { bold: true, maxWidth: 434 })
+      title(label, x, y + 46, 31, { maxWidth: 434 })
+    }
+    const metricsY = calendarY + 268
+    metric('Active days', number(data.activeDays), 72, metricsY)
+    metric('Longest streak', `${number(data.longestStreak)} days`, 574, metricsY)
+    if (weekday) metric('Most active weekday', weekday.name, 72, metricsY + 176)
+    if (peak) metric('Busiest month', peak.name, 574, metricsY + 176)
     title(date, 72, 1812, 32)
     title('Source: GitHub contribution graph', 72, 1861, 28)
   } else {
     fill(theme.accent, 0, 0, width, 26)
-    title('DevWrapped', 69, 89, 29, { bold: true })
+    drawAvatar(70, 53, 89)
+    title('DevWrapped', 177, 86, 29, { bold: true })
     title(String(data.year), 1030, 89, 34, { bold: true })
-    title(`@${data.login}`, 70, 148, 29)
-    title(number(data.total), 62, 269, 126, { bold: true, color: theme.accent })
+    title(`@${data.login}`, 177, 126, 28, { maxWidth: 785 })
+    title(number(data.total), 62, 269, 126, { bold: true, color: theme.accent, maxWidth: project ? 565 : 1030 })
     title('contributions in your GitHub graph', 70, 306, 28)
+    if (project) drawProject(688, 180, width - 758, 130)
     calendar(70, 341, 20, 16)
     title(`${number(data.activeDays)} active days`, 70, 538, 28, { bold: true })
     title(`${number(data.longestStreak)}-day longest streak`, 350, 538, 28, { bold: true })
-    if (peak) title(`Busiest month: ${peak.name}`, 746, 538, 28, { bold: true })
+    if (weekday) title(`Most active: ${weekday.name}`, 746, 518, 25, { bold: true })
+    if (peak) title(`Busiest month: ${peak.name}`, 746, 551, 24)
     title(`${date} · GitHub contribution graph`, 70, 584, 22)
   }
 

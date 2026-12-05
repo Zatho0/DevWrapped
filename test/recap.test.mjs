@@ -46,6 +46,7 @@ test('sums only in-period days, measures consecutive dates and picks the earlies
   assert.equal(data.activeDays, 4)
   assert.equal(data.longestStreak, 2)
   assert.deepEqual(data.peakDay, { date: '2026-01-01', count: 6 })
+  assert.deepEqual(data.peakWeekday, { name: 'Wednesday', count: 6 })
   assert.equal(data.breakdown.commits, 8)
   const weeks = weeksFor(data)
   assert.equal(weeks[0][3], null)
@@ -58,6 +59,31 @@ test('supports an empty graph without fabricating a busiest day', () => {
   assert.equal(data.total, 0)
   assert.equal(data.longestStreak, 0)
   assert.equal(data.peakDay, null)
+  assert.equal(data.peakWeekday, null)
+  assert.equal(data.featuredProject, null)
+})
+
+test('picks the visible public repo with the most commits and excludes other avatar hosts', () => {
+  const collection = makeCollection()
+  collection.commitContributionsByRepository = [
+    { repository: { visibility: 'PRIVATE', nameWithOwner: 'example/private' }, contributions: { totalCount: 900 } },
+    { repository: { visibility: 'INTERNAL', nameWithOwner: 'example/internal' }, contributions: { totalCount: 600 } },
+    { repository: { visibility: 'PUBLIC', nameWithOwner: 'example/one' }, contributions: { totalCount: 1 } },
+    { repository: { visibility: 'PUBLIC', nameWithOwner: 'org/project' }, contributions: { totalCount: 13 } },
+  ]
+  const base = { login: 'example', collection, from: FROM, to }
+  const data = summarize({ ...base, avatarUrl: 'https://avatars.githubusercontent.com/u/123?v=4' })
+  assert.deepEqual(data.featuredProject, { name: 'org/project', commits: 13 })
+  assert.equal(data.avatarUrl, 'https://avatars.githubusercontent.com/u/123?v=4')
+  assert.equal(summarize({ ...base, avatarUrl: 'https://avatars.githubusercontent.com.example/u/123' }).avatarUrl, null)
+})
+
+test('adds contributions from matching weekdays and resolves ties starting on Monday', () => {
+  const collection = makeCollection(
+    ['2026-01-02', 7], ['2026-01-05', 4], ['2026-01-12', 3],
+  )
+  const data = summarize({ login: 'example', collection, from: FROM, to: '2026-01-12T23:59:59Z' })
+  assert.deepEqual(data.peakWeekday, { name: 'Monday', count: 7 })
 })
 
 test('busiest month uses calendar counts, excludes future months and picks the earliest tie', () => {
@@ -82,6 +108,7 @@ test('PNG rendering selects the theme and dimensions and writes a shareable file
     beginPath() {},
     roundRect() {},
     fill() {},
+    drawImage(image) { assert.equal(image.crossOrigin, 'anonymous') },
   }
   const canvas = {
     getContext: () => context,
@@ -104,10 +131,31 @@ test('PNG rendering selects the theme and dimensions and writes a shareable file
   assert.equal(file.name, 'devwrapped-example-2026-midnight-portrait.png')
   assert.equal(file.type, 'image/png')
   assert.ok(labels.includes('January'))
+  assert.ok(labels.includes('Thursday'))
+  assert.ok(labels.includes('EX'))
   assert.equal(fills[0], THEMES.midnight.paper)
   assert.equal(heatColor(6, THEMES.midnight), THEMES.midnight.heat[2])
 
-  await drawCard(data)
+  const oldImage = globalThis.Image
+  t.after(() => {
+    if (oldImage) globalThis.Image = oldImage
+    else delete globalThis.Image
+  })
+  globalThis.Image = class {
+    naturalWidth = 128
+    naturalHeight = 128
+    set src(value) {
+      assert.equal(value, 'https://avatars.githubusercontent.com/u/123')
+      this.onload()
+    }
+  }
+  await drawCard({
+    ...data,
+    avatarUrl: 'https://avatars.githubusercontent.com/u/123',
+    featuredProject: { name: 'org/project', commits: 6 },
+  })
+  assert.ok(labels.includes('org/project'))
+  assert.ok(labels.includes('Most active: Thursday'))
   assert.equal(canvas.width, 1200)
   assert.equal(canvas.height, 630)
 })

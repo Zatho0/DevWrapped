@@ -1,14 +1,19 @@
-import { normalizeLogin, summarize, yearWindow } from '../shared/recap.mjs'
+import { normalizeLogin, PROJECT_REPO_LIMIT, summarize, yearWindow } from '../shared/recap.mjs'
 
 const QUERY = `
   query DevWrapped($login: String!, $from: DateTime!, $to: DateTime!) {
     user(login: $login) {
       login
+      avatarUrl(size: 128)
       contributionsCollection(from: $from, to: $to) {
         totalCommitContributions
         totalPullRequestContributions
         totalIssueContributions
         totalPullRequestReviewContributions
+        commitContributionsByRepository(maxRepositories: ${PROJECT_REPO_LIMIT}) {
+          repository { nameWithOwner visibility }
+          contributions(first: 1) { totalCount }
+        }
         contributionCalendar {
           weeks { contributionDays { date contributionCount } }
         }
@@ -84,7 +89,7 @@ export function createHandler({
       const user = result?.data?.user
       if (!user?.contributionsCollection) return failure('unavailable')
 
-      const data = summarize({ login: user.login, collection: user.contributionsCollection, ...window })
+      const data = summarize({ login: user.login, avatarUrl: user.avatarUrl, collection: user.contributionsCollection, ...window })
       if (cache.size >= 256) cache.delete(cache.keys().next().value)
       cache.set(login, { data, expires: current + 20 * 60_000 })
       return success(data)

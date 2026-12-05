@@ -5,11 +5,14 @@ import { config } from '../netlify/functions/recap.mjs'
 
 const date = new Date('2026-12-05T13:00:00Z')
 const token = 'ghp_test'
-const recap = { data: { user: { login: 'OctoCat', contributionsCollection: {
+const recap = { data: { user: { login: 'OctoCat', avatarUrl: 'https://avatars.githubusercontent.com/u/123', contributionsCollection: {
   totalCommitContributions: 3,
   totalPullRequestContributions: 0,
   totalIssueContributions: 0,
   totalPullRequestReviewContributions: 0,
+  commitContributionsByRepository: [
+    { repository: { visibility: 'PUBLIC', nameWithOwner: 'org/project' }, contributions: { totalCount: 3 } },
+  ],
   contributionCalendar: { weeks: [{ contributionDays: [{ date: '2026-12-01', contributionCount: 3 }] }] },
 } } } }
 const req = (search = 'user=octocat', method = 'GET') => new Request(`https://test.invalid/api/recap?${search}`, { method })
@@ -27,6 +30,7 @@ test('deduplicates in-flight lookups and caches a successful public result', asy
     calls += 1
     assert.equal(url, 'https://api.github.com/graphql')
     assert.equal(options.headers.Authorization, 'Bearer ghp_test')
+    assert.match(JSON.parse(options.body).query, /commitContributionsByRepository\(maxRepositories: 25\)/)
     assert.deepEqual(JSON.parse(options.body).variables, {
       login: 'octocat', from: '2026-01-01T00:00:00.000Z', to: date.toISOString(),
     })
@@ -38,7 +42,10 @@ test('deduplicates in-flight lookups and caches a successful public result', asy
     assert.equal(result.status, 200)
     assert.equal(result.headers.get('Netlify-Vary'), 'query=user')
     assert.match(result.headers.get('Netlify-CDN-Cache-Control'), /durable/)
-    assert.equal((await result.json()).total, 3)
+    const data = await result.json()
+    assert.equal(data.total, 3)
+    assert.equal(data.avatarUrl, 'https://avatars.githubusercontent.com/u/123')
+    assert.deepEqual(data.featuredProject, { name: 'org/project', commits: 3 })
   }
   assert.equal(calls, 1)
 })
