@@ -75,9 +75,8 @@ form label { display: block; font-size: 14px; font-weight: 650; margin-bottom: 8
 .share-row a { padding: 8px; }
 .notice:empty { display: none; }
 .copy-field { margin-top: 6px; width: min(100%, 470px); padding: 8px 10px; border: 1px solid #aa96cb; border-radius: 6px; background: #fff; font-size: 14px; }
-footer { border-top: 1px solid var(--line); padding: 24px 0 35px; display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+footer { border-top: 1px solid var(--line); padding: 24px 0 35px; }
 footer p { max-width: 560px; line-height: 1.6; margin-top: 8px; }
-footer > a { flex-shrink: 0; }
 @media (max-width: 800px) {
   .shell { width: calc(100% - 48px); }
   .hero { padding-block: 56px 66px; }
@@ -91,6 +90,5 @@ footer > a { flex-shrink: 0; }
   h1 { font-size: clamp(66px, 14vw, 105px); }
   .cover-footer { min-height: 60px; }
   .metric-grid, .metric-grid.breakdown { grid-template-columns: repeat(2, 1fr); }
-  footer { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { .chapter { animation: none; } }

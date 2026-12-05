@@ -258,7 +258,6 @@ function App() {
         <p>{LIMITATIONS} <a href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/viewing-contributions-on-your-profile" target="_blank" rel="noreferrer">How GitHub counts contributions</a></p>
         <p>Your lookup sends the GitHub username to the server. A shared recap link includes that username and loads the latest cached snapshot. PNGs are made in your browser.</p>
       </details>
-      <a href="https://github.com/Zatho0/DevWrapped" target="_blank" rel="noreferrer">View on GitHub</a>
     </footer>
   </div>
 }
